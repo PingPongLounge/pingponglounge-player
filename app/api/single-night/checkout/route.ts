@@ -8,7 +8,7 @@ import { erlaubteBasis, erlaubterPfad } from "@/lib/return-base"
 import { gibGutscheinFrei, normCode, reserviereGutschein } from "@/lib/gutschein"
 import { schliesseAbSingleNight } from "@/lib/abschluss"
 
-// Single-Night-Ticket: Herren (29, 1 Person) oder Damen 2-für-1 (29, 2 Personen).
+// Single-Night-Ticket: Herren (39, 1 Person) oder Damen 2-für-1 (39, 2 Personen) – seit 21.12.2026, vorher Early Bird 29.
 // Preis + Personenzahl IMMER serverseitig aus lib/opengames. Platz erst nach
 // bezahlter Zahlung fest (Webhook) — hier nur reserviert (20 Min).
 export const runtime = "nodejs"

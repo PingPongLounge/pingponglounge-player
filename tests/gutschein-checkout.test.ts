@@ -381,10 +381,10 @@ describe.skipIf(!AKTIV)("Gutscheine im Checkout — Turnier, Open Game, Single N
   })
 
   // ═════════════════════════════════════════════════════ SINGLE NIGHT ══════
-  describe("Single Night · Ticket CHF 29", () => {
+  describe("Single Night · Ticket CHF 39 (seit 21.12.2026)", () => {
     const gast = { name: "Test Gast", email: "sn@example.com", phone: "079" }
 
-    it.each([[20, 23.2], [30, 20.3], [50, 14.5]])("Herren %i %% → Stripe bekommt CHF %s", async (stufe, erwartet) => {
+    it.each([[20, 31.2], [30, 27.3], [50, 19.5]])("Herren %i %% → Stripe bekommt CHF %s", async (stufe, erwartet) => {
       const { POST } = await import("@/app/api/single-night/checkout/route")
       const r = await POST(anfrage({ event_id: SNID, ticket_type: "herren", guest: gast, gutschein_code: `ZZE2E${stufe}` }))
       const j = await r.json()
@@ -395,16 +395,16 @@ describe.skipIf(!AKTIV)("Gutscheine im Checkout — Turnier, Open Game, Single N
       expect(b.persons).toBe(1)
     })
 
-    it("Damen 2-fuer-1: erst der Paarpreis, dann der Gutschein — 50 % von 29 = 14.50 fuer zwei", async () => {
+    it("Damen 2-fuer-1: erst der Paarpreis, dann der Gutschein — 50 % von 39 = 19.50 fuer zwei", async () => {
       const { POST } = await import("@/app/api/single-night/checkout/route")
       const r = await POST(anfrage({ event_id: SNID, ticket_type: "damen2for1", guest: gast, gutschein_code: "ZZE2E50" }))
       const j = await r.json()
-      expect(j.preisVorher).toBe(29)
-      expect(j.preis).toBe(14.5)
-      expect(H.stripe[0].line_items[0].price_data.unit_amount).toBe(1450)
+      expect(j.preisVorher).toBe(39)
+      expect(j.preis).toBe(19.5)
+      expect(H.stripe[0].line_items[0].price_data.unit_amount).toBe(1950)
       const b = H.db.tabellen.single_night_bookings[0]
       expect(b.persons).toBe(2)
-      expect(Number(b.amount_chf)).toBe(14.5)
+      expect(Number(b.amount_chf)).toBe(19.5)
     })
 
     it("Damen 2-fuer-1 mit 100 % → gratis fuer zwei, kein Stripe, Ticket bestaetigt", async () => {
