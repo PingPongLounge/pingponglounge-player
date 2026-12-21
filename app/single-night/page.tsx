@@ -144,7 +144,7 @@ export default function SingleNightPage() {
             <button onClick={buchen} disabled={busy || ev.frei <= 0 || (!loggedIn && (!guest.name.trim() || !guest.email.trim()))} style={{ ...btn, marginTop: 8, opacity: busy || ev.frei <= 0 || (!loggedIn && (!guest.name.trim() || !guest.email.trim())) ? .5 : 1 }}>
               {ev.frei <= 0 ? "Ausgebucht" : busy ? "…" : "Ticket kaufen"}
             </button>
-            <p style={{ color: MUT, fontSize: 12, textAlign: "center", marginTop: 10 }}>Welcome Drink inklusive · Bezahlung sicher über Stripe</p>
+            <p style={{ color: MUT, fontSize: 12, textAlign: "center", marginTop: 10 }}>Bezahlung sicher über Stripe</p>
           </>
         )}
       </div>
