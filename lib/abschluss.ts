@@ -284,7 +284,7 @@ export async function schliesseAbSingleNight(
         html: `<div style="font-family:system-ui,sans-serif;color:#111">
           <h2>Ticket bestätigt 🏓</h2>
           <p>Dein Single-Night-Ticket (${b.persons > 1 ? "2 Personen" : "1 Person"}) ist gesichert. ${betrag > 0 ? `CHF ${betrag}` : "Gratis mit Gutschein"}.</p>
-          <p>Los geht's um 19:00 — Ticket an der Bar zeigen, Welcome Drink ist inklusive.</p>
+          <p>Los geht's um 19:00 — Ticket an der Bar zeigen.</p>
           <p style="margin-top:20px;font-size:14px;color:#555">Verhindert? Absage bis 24 h vorher — Geld zurück:<br>
           <a href="${stornoLink}">Ticket stornieren</a></p>
         </div>`,

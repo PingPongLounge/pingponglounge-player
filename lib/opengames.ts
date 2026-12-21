@@ -64,7 +64,6 @@ export function snTicket(key: string): SnTicket | undefined {
 // Ablauf (für die Anzeige auf /single-night).
 export const SINGLE_NIGHT_ABLAUF: string[] = [
   "19:00 · Einlass & Ticket-Check an der Bar, Garderobe",
-  "Welcome Drink inklusive (Prosecco, Bier oder Soft)",
   "Begrüssung durch den Host · Bändchen (Grün / Blau / Rot)",
   "3 Stationen à 30 Min — im Wechsel",
   "Danach: DJ & offener Ausklang",
