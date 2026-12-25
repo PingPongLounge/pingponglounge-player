@@ -177,7 +177,7 @@ const CODES = [
   { code: "ZZE2E50", value: 50 }, { code: "ZZE2E100", value: 100 },
 ]
 
-describe.skipIf(!AKTIV)("Gutscheine im Checkout — Turnier, Open Game, Single Night", () => {
+describe.skipIf(!AKTIV)("Gutscheine im Checkout — Turnier, Open Game", () => {
   let echt: any
 
   beforeAll(async () => {
@@ -380,55 +380,5 @@ describe.skipIf(!AKTIV)("Gutscheine im Checkout — Turnier, Open Game, Single N
     })
   })
 
-  // ═════════════════════════════════════════════════════ SINGLE NIGHT ══════
-  describe("Single Night · Ticket CHF 39 (seit 21.12.2026)", () => {
-    const gast = { name: "Test Gast", email: "sn@example.com", phone: "079" }
-
-    it.each([[20, 31.2], [30, 27.3], [50, 19.5]])("Herren %i %% → Stripe bekommt CHF %s", async (stufe, erwartet) => {
-      const { POST } = await import("@/app/api/single-night/checkout/route")
-      const r = await POST(anfrage({ event_id: SNID, ticket_type: "herren", guest: gast, gutschein_code: `ZZE2E${stufe}` }))
-      const j = await r.json()
-      expect(j.preis).toBe(erwartet)
-      expect(H.stripe[0].line_items[0].price_data.unit_amount).toBe(Math.round(erwartet * 100))
-      const b = H.db.tabellen.single_night_bookings[0]
-      expect(Number(b.amount_chf)).toBe(erwartet)
-      expect(b.persons).toBe(1)
-    })
-
-    it("Damen 2-fuer-1: erst der Paarpreis, dann der Gutschein — 50 % von 39 = 19.50 fuer zwei", async () => {
-      const { POST } = await import("@/app/api/single-night/checkout/route")
-      const r = await POST(anfrage({ event_id: SNID, ticket_type: "damen2for1", guest: gast, gutschein_code: "ZZE2E50" }))
-      const j = await r.json()
-      expect(j.preisVorher).toBe(39)
-      expect(j.preis).toBe(19.5)
-      expect(H.stripe[0].line_items[0].price_data.unit_amount).toBe(1950)
-      const b = H.db.tabellen.single_night_bookings[0]
-      expect(b.persons).toBe(2)
-      expect(Number(b.amount_chf)).toBe(19.5)
-    })
-
-    it("Damen 2-fuer-1 mit 100 % → gratis fuer zwei, kein Stripe, Ticket bestaetigt", async () => {
-      const { POST } = await import("@/app/api/single-night/checkout/route")
-      const r = await POST(anfrage({ event_id: SNID, ticket_type: "damen2for1", guest: gast, gutschein_code: "ZZE2E100" }))
-      const j = await r.json()
-      expect(j.gratis).toBe(true)
-      expect(H.stripe).toHaveLength(0)
-      const b = H.db.tabellen.single_night_bookings[0]
-      expect(b.payment_status).toBe("paid")
-      expect(Number(b.amount_chf)).toBe(0)
-      expect(b.persons).toBe(2)
-      expect(H.mails.some(m => m === "sn-bestaetigung:sn@example.com")).toBe(true)
-      const { data } = await echt.from("voucher_redemptions").select("status").eq("ref_id", b.id)
-      expect(data).toHaveLength(1)
-      expect(data[0].status).toBe("confirmed")
-    })
-
-    it("abgewiesener Code gibt die Platzreservierung wieder her", async () => {
-      const { POST } = await import("@/app/api/single-night/checkout/route")
-      const r = await POST(anfrage({ event_id: SNID, ticket_type: "herren", guest: gast, gutschein_code: "GIBTSNICHT" }))
-      expect(r.status).toBe(400)
-      expect(H.stripe).toHaveLength(0)
-      expect(H.db.tabellen.single_night_bookings[0].payment_status).toBe("cancelled")
-    })
-  })
+  // SINGLE NIGHT: tests/single-night-preis.test.ts (laeuft ohne echte Datenbank, vor und nach dem Stichtag).
 })

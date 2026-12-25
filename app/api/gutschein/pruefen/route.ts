@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { rateLimited, clientIp } from "@/lib/ratelimit"
 import { normCode, vorschau, type Eventart } from "@/lib/gutschein"
 import { OG_PREIS_CHF, snTicket } from "@/lib/opengames"
+import { ladeSnTicket } from "@/lib/single-night-preis"
 
 /* Was der Knopf "ANWENDEN" aufruft.
    Diese Route ist reine Auskunft: sie reserviert nichts und aendert nichts.
@@ -49,8 +50,9 @@ export async function POST(req: NextRequest) {
       .select("price_per_player,location_name,kind").eq("id", eventId).maybeSingle()
     if (!g) return NextResponse.json({ ok: false, meldung: "Veranstaltung nicht gefunden." }, { status: 404 })
     if (art === "single_night") {
-      const t = snTicket(ticketKey)
-      if (!t) return NextResponse.json({ ok: false, meldung: "Bitte zuerst ein Ticket wählen." }, { status: 400 })
+      if (!snTicket(ticketKey)) return NextResponse.json({ ok: false, meldung: "Bitte zuerst ein Ticket wählen." }, { status: 400 })
+      const t = await ladeSnTicket(admin, eventId, ticketKey).catch(e => { console.error("[gutschein] Preis nicht lesbar:", e); return null })
+      if (!t) return NextResponse.json({ ok: false, meldung: "Code konnte gerade nicht geprüft werden." }, { status: 503 })
       preis = t.price
       standort = null
     } else {

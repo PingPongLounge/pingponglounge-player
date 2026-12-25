@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import { normCode, rabattiere, REF_TABELLE, STUFEN } from "@/lib/gutschein"
-import { snTicket } from "@/lib/opengames"
 
 /* Die Rechnung selbst — die Stelle, an der ein falsch gerundeter Rappen
    entsteht. Alles Weitere (Kontingent, Ablauf, Nebenlaeufigkeit) haengt an
@@ -34,10 +33,10 @@ describe("Rabattstufen", () => {
 
   it("Single Night «2 für 1»: der Rabatt gilt auf den TICKETPREIS, nicht pro Person", () => {
     // Entscheid Oliver, 17.09.2026 — CHF 29 fuer zwei, 50 % = 14.50 fuer zwei.
-    const damen = snTicket("damen") ?? snTicket("frauen")
-    const preis = damen?.price ?? 29
-    expect(rabattiere(preis, 50)).toBe(preis / 2)
-    expect(rabattiere(preis, 100)).toBe(0)
+    // Welcher Preis gilt, prueft tests/single-night-preis.test.ts.
+    expect(rabattiere(29, 50)).toBe(14.5)
+    expect(rabattiere(39, 50)).toBe(19.5)
+    expect(rabattiere(29, 100)).toBe(0)
   })
 
   it("rundet auf Rappen, nie darunter", () => {
