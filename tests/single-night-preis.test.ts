@@ -125,16 +125,22 @@ describe("Stichtag in Schweizer Zeit", () => {
     return (await pg.query<any>("select * from single_night_preise(array[$1::uuid], $2)", [EV, jetzt])).rows.map(r => Number(r.preis_chf))
   }
   it.each([
-    ["2027-01-29", "2026-12-25T12:00:00+01:00", 29],
-    ["2027-01-29", "2027-01-01T23:59:59+01:00", 29],
-    ["2027-01-29", "2027-01-02T00:00:00+01:00", 39],
-    ["2027-01-29", "2027-01-01T23:30:00Z", 39],          // in der Schweiz schon 2. Januar
-    ["2027-07-30", "2027-07-02T23:59:59+02:00", 29],     // Sommerzeit
-    ["2027-07-30", "2027-07-03T00:00:00+02:00", 39],
-    ["2027-04-16", "2027-03-19T23:59:59+01:00", 29],     // Zeitumstellung liegt dazwischen
-    ["2027-04-16", "2027-03-20T00:00:00+01:00", 39],
-    ["2027-11-19", "2027-10-22T23:59:59+02:00", 29],
-    ["2027-11-19", "2027-10-23T00:00:00+02:00", 39],
+    ["2027-01-29", "2026-12-17T23:59:59+01:00", 29],
+    ["2027-01-29", "2026-12-18T00:00:00+01:00", 39],
+    ["2027-01-29", "2026-12-31T23:59:59+01:00", 39],
+    ["2027-01-29", "2027-01-01T00:00:00+01:00", 45],     // Ausnahme: 45 schon ab 1. Januar
+    ["2027-01-29", "2026-12-31T23:30:00Z", 45],          // in der Schweiz schon Neujahr
+    ["2027-02-26", "2027-01-14T23:59:59+01:00", 29],
+    ["2027-02-26", "2027-01-15T00:00:00+01:00", 39],
+    ["2027-02-26", "2027-02-04T23:59:59+01:00", 39],
+    ["2027-02-26", "2027-02-05T00:00:00+01:00", 45],
+    ["2027-04-16", "2027-03-25T23:59:59+01:00", 39],     // Zeitumstellung liegt dazwischen
+    ["2027-04-16", "2027-03-26T00:00:00+01:00", 45],
+    ["2027-07-30", "2027-06-17T23:59:59+02:00", 29],     // Sommerzeit
+    ["2027-07-30", "2027-06-18T00:00:00+02:00", 39],
+    ["2027-07-30", "2027-07-09T00:00:00+02:00", 45],
+    ["2027-11-19", "2027-10-28T23:59:59+02:00", 39],
+    ["2027-11-19", "2027-10-29T00:00:00+02:00", 45],
   ])("Event %s, jetzt %s → CHF %i, beide Tickets", async (d, j, soll) => {
     expect(await preis(d, j)).toEqual([soll, soll])
   })
@@ -147,8 +153,9 @@ describe("Stichtag in Schweizer Zeit", () => {
 })
 
 describe.each([
-  ["vor dem Stichtag", "2027-01-01T23:59:00+01:00", 29],
-  ["nach dem Stichtag", "2027-01-02T00:01:00+01:00", 39],
+  ["als Super Early Bird", "2026-12-17T23:59:00+01:00", 29],
+  ["als Early Bird", "2026-12-31T23:59:00+01:00", 39],
+  ["zum Normalpreis", "2027-01-01T00:01:00+01:00", 45],
 ])("Buchung %s", (_n, zeit, voll) => {
   describe.each([["herren", 1], ["damen2for1", 2]])("%s", (art, personen) => {
     it("Anzeige, Datenbank und Stripe nennen denselben Preis; Webhook bestaetigt", async () => {
@@ -205,13 +212,13 @@ describe.each([
 })
 
 describe("Randfaelle", () => {
-  it("Zahlung kurz vor dem Stichtag begonnen, danach bezahlt: es bleibt bei CHF 29", async () => {
-    uhr("2027-01-01T23:55:00+01:00")
+  it("Zahlung kurz vor dem Stichtag begonnen, danach bezahlt: es bleibt bei CHF 39", async () => {
+    uhr("2026-12-31T23:55:00+01:00")
     await buchen("damen2for1")
-    uhr("2027-01-02T00:10:00+01:00")
+    uhr("2027-01-01T00:10:00+01:00")
     await webhook("checkout.session.completed", H.stripe[0].metadata)
     const b = await buchung()
-    expect([Number(b.amount_chf), b.persons, b.payment_status]).toEqual([29, 2, "paid"])
+    expect([Number(b.amount_chf), b.persons, b.payment_status]).toEqual([39, 2, "paid"])
   })
   it("Preis nicht lesbar: keine Buchung und keine Zahlung statt eines geratenen Preises", async () => {
     uhr("2026-12-28T12:00:00+01:00")
