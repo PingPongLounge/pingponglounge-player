@@ -1,11 +1,16 @@
 import { STAFF_EMAILS, MAIL_EMPFAENGER_INTERN } from "@/lib/staff"
 import { ratingLabel } from "@/lib/rewards"
+import { internHtml, nachgeruecktHtml, spielBestaetigungHtml, turnierBestaetigungHtml } from "@/lib/ppl-mails"
 // Transaktionale E-Mails via Resend (REST, ohne SDK). Ohne RESEND_API_KEY
 // passiert nichts — die App läuft normal weiter, es wird nur nicht gemailt.
 const RESEND_URL = "https://api.resend.com/emails"
 // Absender frei konfigurierbar via Vercel-Env RESEND_FROM.
 // Die Domain muss in Resend verifiziert sein, sonst lehnt Resend den Versand ab.
 const FROM = process.env.RESEND_FROM || "Player <points@playerapp.ch>"
+/* PPL-Mails zeigen als Absendername «Ping Pong Lounge» (Styleguide Kap. 11). Die Adresse selbst
+   bleibt dieselbe, weil nur ihre Domain bei Resend verifiziert ist. */
+const FROM_PPL = `Ping Pong Lounge <${/<([^>]+)>/.exec(FROM)?.[1] ?? FROM}>`
+const ANTWORT_PPL = "info@pingponglounge.ch"
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://playerliga.ch"
 
 const G = "#53FDB1"
@@ -41,19 +46,21 @@ export async function melde(
   }
 }
 
-export async function sendEmail(opts: { to: string; subject: string; html: string }): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+export async function sendEmail(opts: { to: string; subject: string; html: string; marke?: "player" | "ppl" }): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
   const key = process.env.RESEND_API_KEY
+  const ppl = opts.marke === "ppl"   // fertiges HTML-Dokument aus lib/ppl-mails.ts
   if (!key) return { ok: false, skipped: true }
   try {
     const res = await fetch(RESEND_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: FROM,
+        from: ppl ? FROM_PPL : FROM,
+        ...(ppl ? { reply_to: ANTWORT_PPL } : {}),
         to: opts.to,
         subject: opts.subject,
         // Dark-Mode-Hinweis + voll deckender Hintergrund, damit kein weisser Rand bleibt
-        html: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"></head><body style="margin:0;padding:0;background-color:#231F20;">${opts.html}</body></html>`,
+        html: ppl ? opts.html : `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"></head><body style="margin:0;padding:0;background-color:#231F20;">${opts.html}</body></html>`,
       }),
       signal: AbortSignal.timeout(10000),
     })
@@ -329,20 +336,17 @@ export async function sendRewardClaimStaff(opts: {
   return sendEmail({
     to: STAFF_EMAILS[0],
     subject: `Prämie eingelöst: ${opts.rewardLabel} — ${opts.playerName}`,
-    html: shell(`
-      <h1 style="font-size:22px;font-weight:900;margin:0 0 10px;color:#fff">Prämie eingelöst</h1>
-      <p style="color:rgba(255,255,255,.75);font-size:14px;line-height:1.55;margin:0 0 18px">
-        <strong style="color:#fff">${opts.playerName}</strong> hat <strong style="color:#fff">${opts.threshold} PingPoints</strong> eingelöst.
-      </p>
-      <div style="background:${CARD};border-radius:16px;padding:18px 20px;margin-bottom:16px">
-        <div style="font-size:11px;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px">Prämie</div>
-        <div style="font-size:19px;font-weight:900;color:${G}">${opts.rewardLabel}</div>
-        ${opts.playerEmail ? `<div style="font-size:12.5px;color:rgba(255,255,255,.6);margin-top:10px">${opts.playerEmail}</div>` : ""}
-      </div>
-      <p style="color:rgba(255,255,255,.5);font-size:12.5px;line-height:1.5;margin:0">
-        Die Punkte sind bereits abgezogen. Meld dich beim Spieler und übergib die Prämie in der Lounge.
-      </p>
-    `),
+    html: internHtml({
+      titel: "Prämie eingelöst",
+      zeilen: [
+        { was: "Spieler", wert: opts.playerName },
+        { was: "E-Mail", wert: opts.playerEmail },
+        { was: "Prämie", wert: opts.rewardLabel },
+        { was: "PingPoints", wert: String(opts.threshold) },
+      ],
+      hinweis: "Die Punkte sind bereits abgezogen. Meld dich beim Spieler und übergib die Prämie in der Lounge.",
+    }),
+    marke: "ppl",
   })
 }
 
@@ -386,31 +390,9 @@ export async function sendBookingConfirm(opts: {
   hatZutritt?: boolean       // Standort mit verschlossener Tür (Glattbrugg)
   appUrl?: string            // Deep-Link zur Buchungsseite in der App
 }) {
+  // Kein QR in der Mail (Screenshots kursieren sonst) — er liegt in der App.
   const titel = opts.isTraining ? "Training gebucht" : "Open Game gebucht"
-  // Kein QR im Mail (Screenshots kursieren sonst) — der QR liegt in der App und
-  // erscheint dort erst am Termin-Tag.
-  const zutritt = opts.hatZutritt ? `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${CARD};border-radius:16px;margin-top:12px">
-      <tr><td style="padding:14px 18px;font-family:system-ui,sans-serif">
-        <div style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${G}">Zutritt · ${opts.location}</div>
-        <div style="font-size:14px;color:rgba(255,255,255,.8);margin-top:5px;line-height:1.5">Dein Zutritts-QR ist in der Player-App verfügbar — er erscheint am Termin-Tag auf deiner Buchungsseite.</div>
-      </td></tr>
-    </table>
-    ${opts.appUrl ? outlineButton(opts.appUrl, "QR in der App öffnen") : ""}` : ""
-  const inner = `
-    <div style="font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:${G};margin-bottom:6px">✓ Bezahlt</div>
-    <h1 style="font-size:24px;font-weight:900;color:#ffffff;margin:0 0 10px">${titel}</h1>
-    <p style="font-size:15px;color:rgba(255,255,255,.85);margin:0 0 18px;line-height:1.5">Hi ${opts.name}, dein Platz ist gesichert.</p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${CARD};border-radius:16px">
-      <tr><td style="padding:16px 18px;font-family:system-ui,sans-serif">
-        <div style="font-size:16px;font-weight:800;color:#ffffff">${opts.location}</div>
-        <div style="font-size:14px;color:rgba(255,255,255,.75);margin-top:4px">${opts.whenLabel}</div>
-        <div style="font-size:14px;color:rgba(255,255,255,.75);margin-top:2px">CHF ${opts.priceChf} · bezahlt</div>
-      </td></tr>
-    </table>
-    ${zutritt}
-    <p style="font-size:12.5px;color:rgba(255,255,255,.6);margin-top:18px;line-height:1.5;font-family:system-ui,sans-serif">Absage bis 24 h vorher mit Rückerstattung — in der App unter „Absagen".</p>`
-  return sendEmail({ to: opts.to, subject: `${titel} — ${opts.location}`, html: shell(inner) })
+  return sendEmail({ to: opts.to, subject: `${titel} — ${opts.location}`, html: spielBestaetigungHtml(opts), marke: "ppl" })
 }
 
 
@@ -433,44 +415,10 @@ export async function sendTournamentConfirm(opts: {
   abmeldeUrl?: string
 }) {
   const titel = opts.warteliste ? "Auf der Warteliste" : "Anmeldung bestätigt"
-  const status = opts.warteliste
-    ? "Du stehst auf der Warteliste"
-    : opts.bezahlt ? "Bezahlt" : opts.startgeldChf > 0 ? "Startgeld vor Ort zahlen" : "Teilnahme gratis"
-  const zeile = (label: string, wert: string) => `
-        <div style="font-size:14px;color:rgba(255,255,255,.75);margin-top:4px">${label}: ${wert}</div>`
-  const inner = `
-    <div style="font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:${G};margin-bottom:6px">${status}</div>
-    <h1 style="font-size:24px;font-weight:900;color:#ffffff;margin:0 0 10px">${titel}</h1>
-    <p style="font-size:15px;color:rgba(255,255,255,.85);margin:0 0 18px;line-height:1.5">Hallo ${opts.name}, ${
-      opts.warteliste
-        ? "dein Platz ist reserviert, sobald jemand absagt — wir melden uns per E-Mail."
-        : "wir haben deine Anmeldung erhalten."
-    }</p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${CARD};border-radius:16px">
-      <tr><td style="padding:16px 18px;font-family:system-ui,sans-serif">
-        <div style="font-size:16px;font-weight:800;color:#ffffff">${opts.turnier}</div>
-        ${zeile("Datum", opts.datumLabel)}
-        ${opts.zeitLabel ? zeile("Zeit", opts.zeitLabel) : ""}
-        ${opts.ort ? zeile("Ort", opts.ort) : ""}
-        ${zeile("Startgeld", opts.startgeldChf > 0
-          ? `CHF ${opts.startgeldChf}${opts.bezahlt ? " · bezahlt" : " · vor Ort zu zahlen"}`
-          : "gratis")}
-      </td></tr>
-    </table>
-    ${opts.turnierUrl ? outlineButton(opts.turnierUrl, "Turnier ansehen") : ""}
-    <p style="font-size:12.5px;color:rgba(255,255,255,.6);margin-top:18px;line-height:1.5;font-family:system-ui,sans-serif">${
-      opts.stornoText ||
-      // 16.11.2026 (Oliver): Abmelderegel 24 Stunden, gleicher Wortlaut wie auf der Webseite.
-      // 17.11.2026: Abmelden per Link statt per Antwortmail.
-      "Kannst du doch nicht? Kein Problem – melde dich bis 24 Stunden vor dem Turnier ab, dann ist es kostenlos. Danach müssen wir den Platz leider verrechnen, weil er für andere blockiert war."
-    }${opts.abmeldeUrl
-      ? ` <a href="${opts.abmeldeUrl}" style="color:#ffffff;text-decoration:underline">Hier abmelden</a>`
-      : " Zum Abmelden einfach auf diese Mail antworten."}</p>
-    <p style="font-size:12.5px;color:rgba(255,255,255,.6);margin-top:8px;line-height:1.5;font-family:system-ui,sans-serif">Bring Hallenschuhe mit. Schläger und Bälle sind vor Ort.</p>`
   return sendEmail({
     to: opts.to,
     subject: `${titel} — ${opts.turnier}, ${opts.datumLabel}`,
-    html: shell(inner),
+    html: turnierBestaetigungHtml(opts), marke: "ppl",
   })
 }
 
@@ -505,40 +453,29 @@ export async function sendTournamentStaffNotice(opts: {
   max?: number | null
   turnierId?: string | null
 }) {
-  const zeile = (label: string, wert: string) => `
-    <tr>
-      <td style="padding:6px 0;font-size:13px;color:rgba(255,255,255,.55);white-space:nowrap;vertical-align:top">${label}</td>
-      <td style="padding:6px 0 6px 16px;font-size:14px;color:#ffffff">${wert}</td>
-    </tr>`
-
-  const stand = opts.belegt != null && opts.max != null ? `${opts.belegt} / ${opts.max} Teilnehmer` : null
-  const kopf = opts.warteliste ? "Neue Anmeldung — Warteliste" : "Neue Anmeldung"
-
-  const inner = `
-    <div style="font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:${G};margin-bottom:6px">Intern</div>
-    <h1 style="font-size:22px;font-weight:900;color:#ffffff;margin:0 0 4px">${kopf}</h1>
-    <p style="font-size:15px;color:rgba(255,255,255,.85);margin:0 0 18px">${opts.turnier} · ${opts.datumLabel}${opts.ort ? ` · ${opts.ort}` : ""}</p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${CARD};border-radius:16px">
-      <tr><td style="padding:14px 18px;font-family:system-ui,sans-serif">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-          ${zeile("Name", `${opts.vorname} ${opts.nachname}`)}
-          ${zeile("E-Mail", `<a href="mailto:${opts.email}" style="color:#1BFCC2">${opts.email}</a>`)}
-          ${opts.telefon ? zeile("Telefon", `<a href="tel:${opts.telefon}" style="color:#1BFCC2">${opts.telefon}</a>`) : ""}
-          ${opts.spielstaerke ? zeile("Spielstärke", opts.spielstaerke) : ""}
-          ${zeile("Zahlung", opts.zahlungsstatus)}
-          ${zeile("Warteliste", opts.warteliste ? `ja${opts.wartelistenPos ? ` · Position ${opts.wartelistenPos}` : ""}` : "nein")}
-          ${stand ? zeile("Stand", stand) : ""}
-        </table>
-      </td></tr>
-    </table>
-    ${opts.turnierId ? outlineButton(`https://pingponglounge.ch/turniere/${opts.turnierId}`, "Turnier ansehen") : ""}`
+  const html = internHtml({
+    titel: opts.warteliste ? "Neue Anmeldung, Warteliste" : "Neue Anmeldung",
+    zeilen: [
+      { was: "Turnier", wert: opts.turnier },
+      { was: "Datum", wert: opts.datumLabel },
+      { was: "Ort", wert: opts.ort },
+      { was: "Name", wert: `${opts.vorname} ${opts.nachname}` },
+      { was: "E-Mail", wert: opts.email },
+      { was: "Telefon", wert: opts.telefon },
+      { was: "Spielstärke", wert: opts.spielstaerke },
+      { was: "Zahlung", wert: opts.zahlungsstatus },
+      { was: "Warteliste", wert: opts.warteliste ? `ja${opts.wartelistenPos ? `, Position ${opts.wartelistenPos}` : ""}` : "nein" },
+      { was: "Stand", wert: opts.belegt != null && opts.max != null ? `${opts.belegt} / ${opts.max} Teilnehmer` : null },
+    ],
+    ...(opts.turnierId ? { knopf: { text: "Turnier ansehen", url: `https://pingponglounge.ch/turniere/${opts.turnierId}` } } : {}),
+  })
 
   // Ein Versand je Adresse, damit eine ungueltige Adresse die anderen nicht
   // mitreisst. Empfaenger seit 05.11.2026 nur noch info@ (siehe lib/staff.ts).
   const ergebnisse = await Promise.all(MAIL_EMPFAENGER_INTERN.map(adresse => sendEmail({
     to: adresse,
     subject: `${opts.warteliste ? "Warteliste" : "Anmeldung"}: ${opts.vorname} ${opts.nachname} — ${opts.turnier}`,
-    html: shell(inner),
+    html, marke: "ppl",
   })))
   const schlecht = ergebnisse.find(r => !r.ok)
   return schlecht ?? { ok: true }
@@ -549,17 +486,5 @@ export async function sendTournamentStaffNotice(opts: {
 export async function sendTournamentWaitlistUp(opts: {
   to: string; name: string; turnier: string; datumLabel: string; turnierUrl?: string
 }) {
-  const inner = `
-    <div style="font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:${G};margin-bottom:6px">Platz frei geworden</div>
-    <h1 style="font-size:24px;font-weight:900;color:#ffffff;margin:0 0 10px">Du bist dabei</h1>
-    <p style="font-size:15px;color:rgba(255,255,255,.85);margin:0 0 18px;line-height:1.5">Hallo ${opts.name}, es ist ein Platz frei geworden — du rückst von der Warteliste nach.</p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${CARD};border-radius:16px">
-      <tr><td style="padding:16px 18px;font-family:system-ui,sans-serif">
-        <div style="font-size:16px;font-weight:800;color:#ffffff">${opts.turnier}</div>
-        <div style="font-size:14px;color:rgba(255,255,255,.75);margin-top:4px">${opts.datumLabel}</div>
-      </td></tr>
-    </table>
-    ${opts.turnierUrl ? outlineButton(opts.turnierUrl, "Turnier ansehen") : ""}
-    <p style="font-size:12.5px;color:rgba(255,255,255,.6);margin-top:18px;line-height:1.5;font-family:system-ui,sans-serif">Wenn es dir doch nicht passt, antworte kurz auf diese Mail — dann rückt die nächste Person nach.</p>`
-  return sendEmail({ to: opts.to, subject: `Platz frei — ${opts.turnier}`, html: shell(inner) })
+  return sendEmail({ to: opts.to, subject: `Platz frei — ${opts.turnier}`, html: nachgeruecktHtml(opts), marke: "ppl" })
 }

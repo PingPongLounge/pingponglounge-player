@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { PP_CONFIG } from "@/lib/rewards"
 import { sessionUuid } from "@/lib/stripe-util"
 import { melde, sendBookingConfirm, sendEmail, sendTournamentConfirm, sendTournamentStaffNotice } from "@/lib/email"
+import { singleNightTicketHtml } from "@/lib/ppl-mails"
 import { entryQrFor, weekdayOf, SINGLE_NIGHT_PLAETZE } from "@/lib/opengames"
 import { belegung, SELF_RATINGS } from "@/lib/tournaments"
 import { bestaetigeGutschein } from "@/lib/gutschein"
@@ -249,7 +250,7 @@ export async function schliesseAbSingleNight(
 
   // Überkapazität prüfen — die eigene Zeile zählt dabei nicht mit.
   const nowIso = new Date().toISOString()
-  const { data: ev } = await admin.from("open_games").select("max_players").eq("id", b.event_id).maybeSingle()
+  const { data: ev } = await admin.from("open_games").select("max_players,date,start_hour,location_name").eq("id", b.event_id).maybeSingle()
   const { data: others } = await admin.from("single_night_bookings")
     .select("id,persons,payment_status,reserved_until").eq("event_id", b.event_id)
   let used = 0
@@ -280,14 +281,12 @@ export async function schliesseAbSingleNight(
       const betrag = Number(b.amount_chf) || 0
       await sendEmail({
         to,
-        subject: "Single Night — Ticket bestätigt",
-        html: `<div style="font-family:system-ui,sans-serif;color:#111">
-          <h2>Ticket bestätigt 🏓</h2>
-          <p>Dein Single-Night-Ticket (${b.persons > 1 ? "2 Personen" : "1 Person"}) ist gesichert. ${betrag > 0 ? `CHF ${betrag}` : "Gratis mit Gutschein"}.</p>
-          <p>Los geht's um 19:00 — Ticket an der Bar zeigen.</p>
-          <p style="margin-top:20px;font-size:14px;color:#555">Verhindert? Absage bis 24 h vorher — Geld zurück:<br>
-          <a href="${stornoLink}">Ticket stornieren</a></p>
-        </div>`,
+        subject: "Dein Ticket für die Single Night",
+        html: singleNightTicketHtml({
+          bookingId, name: b.guest_name, datum: ev?.date, startStunde: ev?.start_hour, ort: ev?.location_name,
+          personen: Number(b.persons || 1), betragChf: betrag, stornoLink,
+        }),
+        marke: "ppl",
       })
     }
   } catch (e) { console.error("Single-Night-Bestätigungsmail fehlgeschlagen:", e) }

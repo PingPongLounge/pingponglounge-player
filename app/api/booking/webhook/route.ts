@@ -8,6 +8,7 @@ import { schliesseAbOpenGame, schliesseAbSingleNight, schliesseAbTurnier } from 
 import { gibGutscheinFrei } from "@/lib/gutschein"
 import { CAMP_MAX_PER_SESSION } from "@/lib/camp"
 import { campBelegung } from "@/lib/camp-server"
+import { campBestaetigungHtml } from "@/lib/ppl-mails"
 
 // Stripe-Webhook: schreibt PingPoints NUR nach einer tatsächlich bezahlten Buchung.
 // Ohne diesen Webhook könnte man sich durch Aufruf von /buchen?paid=1 Punkte erschleichen.
@@ -114,13 +115,8 @@ export async function POST(req: NextRequest) {
                 await sendEmail({
                   to,
                   subject: "Trainingscamp — Buchung bestätigt",
-                  html: `<div style="font-family:system-ui,sans-serif;color:#111">
-                    <h2>Buchung bestätigt 🏓</h2>
-                    <p>Danke für deine Anmeldung zum Trainingscamp — <b>${anzahl} Einheit${anzahl > 1 ? "en" : ""}</b>, CHF ${b.amount_chf}.</p>
-                    <p>Wir freuen uns auf dich!</p>
-                    <p style="margin-top:20px;font-size:14px;color:#555">Verhindert? Du kannst bis 7 Tage vor der ersten Einheit gratis stornieren:<br>
-                    <a href="${stornoLink}">Buchung stornieren</a></p>
-                  </div>`,
+                  html: campBestaetigungHtml({ einheiten: anzahl, betragChf: Number(b.amount_chf) || 0, stornoLink }),
+                  marke: "ppl",
                 })
               }
             } catch (e) { console.error("Camp-Bestätigungsmail fehlgeschlagen:", e) }

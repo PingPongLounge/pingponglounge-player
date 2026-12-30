@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { sendEmail } from "@/lib/email"
+import { internHtml } from "@/lib/ppl-mails"
 import { STAFF_EMAILS } from "@/lib/staff"
 import { NextRequest, NextResponse } from "next/server"
 
@@ -56,12 +57,18 @@ export async function POST(req: NextRequest) {
     await sendEmail({
       to: STAFF_EMAILS[0],
       subject: `Liga-Anfrage: ${city} (${count ?? 1} Interessenten)`,
-      html: `<div style="font-family:system-ui,sans-serif">
-        <p><strong>${profile?.name || "Ein Spieler"}</strong> (Level ${profile?.level || "?"} · ${profile?.email || "keine Mail"})
-        wünscht sich eine Liga in <strong>${city}</strong>.</p>
-        ${note ? `<p>Notiz: „${String(note).slice(0, 300)}"</p>` : ""}
-        <p>Offene Anfragen für ${city}: <strong>${count ?? 1}</strong></p>
-      </div>`,
+      html: internHtml({
+        titel: "Neue Liga-Anfrage",
+        zeilen: [
+          { was: "Stadt", wert: city },
+          { was: "Spieler", wert: profile?.name || "Ein Spieler" },
+          { was: "Level", wert: profile?.level ? String(profile.level) : null },
+          { was: "E-Mail", wert: profile?.email },
+          { was: "Offene Anfragen", wert: String(count ?? 1) },
+        ],
+        hinweis: note ? `Notiz: ${String(note).slice(0, 300)}` : undefined,
+      }),
+      marke: "ppl",
     })
   } catch (e) {
     console.error("Mail an Staff fehlgeschlagen:", e)

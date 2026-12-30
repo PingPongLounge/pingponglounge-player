@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { nachruecken } from "@/lib/tournaments"
 import { notify } from "@/lib/notify"
 import { melde, sendEmail, sendTournamentWaitlistUp } from "@/lib/email"
+import { internHtml } from "@/lib/ppl-mails"
 import { MAIL_EMPFAENGER_INTERN } from "@/lib/staff"
 import { ABMELDE_FRIST_STUNDEN, pruefeAbmeldeLink, turnierStart } from "@/lib/turnier-abmelden"
 
@@ -89,17 +90,21 @@ export async function POST(req: NextRequest) {
 
   // Interne Meldung — bei Onlinezahlung muss das Team die Rueckerstattung ausloesen.
   const bezahltOnline = reg.payment_status === "paid" && Number(reg.amount_chf) > 0
-  const zeilen = [
-    `${reg.first_name || ""} ${reg.last_name || ""} hat sich per Link abgemeldet.`,
-    `Turnier: ${turnier.name || ""}, ${datumLabel}`,
-    `Zahlung: ${reg.payment_status || "-"}${reg.amount_chf ? ` · CHF ${reg.amount_chf}` : ""}`,
-    bezahltOnline ? "Bitte Rückerstattung in Stripe auslösen." : "Keine Rückerstattung nötig.",
-    reg.waitlist ? "War auf der Warteliste." : nachName ? `Nachgerückt: ${nachName}.` : "Niemand auf der Warteliste.",
-  ]
+  const html = internHtml({
+    titel: "Abmeldung",
+    zeilen: [
+      { was: "Name", wert: `${reg.first_name || ""} ${reg.last_name || ""}`.trim() },
+      { was: "Turnier", wert: turnier.name },
+      { was: "Datum", wert: datumLabel },
+      { was: "Zahlung", wert: `${reg.payment_status || "-"}${reg.amount_chf ? ` · CHF ${reg.amount_chf}` : ""}` },
+      { was: "Warteliste", wert: reg.waitlist ? "war auf der Warteliste" : nachName ? `nachgerückt: ${nachName}` : "niemand" },
+    ],
+    hinweis: bezahltOnline ? "Bitte Rückerstattung in Stripe auslösen." : "Keine Rückerstattung nötig.",
+  })
   await Promise.all(MAIL_EMPFAENGER_INTERN.map(to => melde("turnier_abmeldung_staff", { to, turnierId: reg.tournament_id },
     sendEmail({
       to, subject: `Abmeldung: ${reg.first_name || ""} ${reg.last_name || ""} — ${turnier.name || "Turnier"}`,
-      html: `<div style="font-family:system-ui,sans-serif;color:#111;line-height:1.5">${zeilen.map(z => `<p style="margin:0 0 6px">${z}</p>`).join("")}</div>`,
+      html, marke: "ppl",
     }))))
 
   return NextResponse.json({ ok: true, rueckerstattung: bezahltOnline })
