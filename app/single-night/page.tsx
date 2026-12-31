@@ -5,11 +5,12 @@ import { createClient } from "@/lib/supabase/client"
 import BottomNav from "@/app/components/BottomNav"
 import { BG, CARD, CELL, W, SUB, MUT, LINE, GREEN, DANGER, btn } from "@/app/theme"
 import { SINGLE_NIGHT_TICKETS, SINGLE_NIGHT_ABLAUF, SINGLE_NIGHT_ROTATION, SINGLE_NIGHT_INFO } from "@/lib/opengames"
+import type { SnTicketMitPreis } from "@/lib/single-night-preis"
 import { IconChevron } from "@/app/components/Icons"
 
 const PINK = "#53FDB1"
 
-type SnEvent = { id: string; date: string; start_hour: number | null; location_name: string; plaetze: number; frei: number }
+type SnEvent = { id: string; date: string; start_hour: number | null; location_name: string; plaetze: number; frei: number; tickets?: SnTicketMitPreis[] }
 
 function dateLabel(d: string) {
   return new Date(`${d}T12:00:00`).toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })
@@ -116,6 +117,7 @@ export default function SingleNightPage() {
             <div style={lbl}>TICKET</div>
             {SINGLE_NIGHT_TICKETS.map(t => {
               const active = ticket === t.key
+              const preis = ev.tickets?.find(x => x.key === t.key)?.price
               return (
                 <button key={t.key} onClick={() => setTicket(t.key)} style={{
                   width: "100%", display: "flex", alignItems: "center", gap: 12, textAlign: "left",
@@ -126,7 +128,7 @@ export default function SingleNightPage() {
                     <b style={{ display: "block", fontSize: 16, fontWeight: 700, color: W }}>{t.label}</b>
                     {t.hint && <small style={{ color: MUT, fontSize: 13 }}>{t.hint}</small>}
                   </span>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: W }}>CHF {t.price}</span>
+                  <span style={{ fontSize: 16, fontWeight: 800, color: W }}>{preis ? `CHF ${preis}` : ""}</span>
                 </button>
               )
             })}

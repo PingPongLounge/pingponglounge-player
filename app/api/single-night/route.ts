@@ -1,9 +1,11 @@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
 import { SINGLE_NIGHT_PLAETZE } from "@/lib/opengames"
+import { ladeSnTickets, type SnTicketMitPreis } from "@/lib/single-night-preis"
 
 // Kommende Single Nights mit freien Plätzen (nur Aggregat, keine Personendaten).
 export const runtime = "nodejs"
+export const dynamic = "force-dynamic"   // der Preis wechselt am Stichtag
 
 export async function GET() {
   const admin = createAdminClient()
@@ -31,11 +33,16 @@ export async function GET() {
     }
   }
 
+  let tickets: Record<string, SnTicketMitPreis[]> = {}
+  try { tickets = await ladeSnTickets(admin, ids) }
+  catch (e) { console.error("[single-night] Preise nicht lesbar:", e) }
+
   const list = (events || []).map(e => {
     const plaetze = Number(e.max_players ?? SINGLE_NIGHT_PLAETZE)
     return {
       id: e.id, date: e.date, start_hour: e.start_hour, location_name: e.location_name,
       plaetze, frei: Math.max(0, plaetze - (used[e.id] || 0)),
+      tickets: tickets[e.id] ?? [],
     }
   })
   return NextResponse.json({ events: list })

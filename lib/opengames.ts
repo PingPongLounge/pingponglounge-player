@@ -50,12 +50,12 @@ export const SINGLE_NIGHT_DATES: SnTermin[] = [
   { datum: "2027-01-29", ortId: "oerlikon", ortName: "Oerlikon" },
 ]
 
-// Ticket-Typen. persons = wie viele Personen ein Ticket einlässt.
-export type SnTicket = { key: string; label: string; price: number; persons: number; hint?: string }
+// Ticket-Typen (nur Beschriftung). Preis und Personenzahl stehen NICHT hier,
+// sondern in der Datenbankfunktion single_night_preise → lib/single-night-preis.ts.
+export type SnTicket = { key: string; label: string; hint?: string }
 export const SINGLE_NIGHT_TICKETS: SnTicket[] = [
-  // 21.12.2026 (Oliver): Early Bird vorbei – ab sofort CHF 39.– (Herren 1 Person, Damen 2 für 1).
-  { key: "herren", label: "Herren", price: 39, persons: 1 },
-  { key: "damen2for1", label: "Damen · 2 für 1", price: 39, persons: 2, hint: "Ein Ticket für zwei" },
+  { key: "herren", label: "Herren" },
+  { key: "damen2for1", label: "Damen · 2 für 1", hint: "Ein Ticket für zwei" },
 ]
 export function snTicket(key: string): SnTicket | undefined {
   return SINGLE_NIGHT_TICKETS.find(t => t.key === key)

@@ -7,9 +7,10 @@ import { rateLimited, clientIp } from "@/lib/ratelimit"
 import { erlaubteBasis, erlaubterPfad } from "@/lib/return-base"
 import { gibGutscheinFrei, normCode, reserviereGutschein } from "@/lib/gutschein"
 import { schliesseAbSingleNight } from "@/lib/abschluss"
+import { ladeSnTicket, type SnTicketMitPreis } from "@/lib/single-night-preis"
 
-// Single-Night-Ticket: Herren (39, 1 Person) oder Damen 2-für-1 (39, 2 Personen) – seit 21.12.2026, vorher Early Bird 29.
-// Preis + Personenzahl IMMER serverseitig aus lib/opengames. Platz erst nach
+// Single-Night-Ticket: Herren (1 Person) oder Damen 2-für-1 (2 Personen).
+// Preis + Personenzahl IMMER serverseitig aus der Datenbank (lib/single-night-preis). Platz erst nach
 // bezahlter Zahlung fest (Webhook) — hier nur reserviert (20 Min).
 export const runtime = "nodejs"
 
@@ -56,9 +57,9 @@ export async function POST(req: NextRequest) {
   const successPath = erlaubterPfad(body?.success_path, "/single-night?bezahlt=1")
   const cancelPath = erlaubterPfad(body?.cancel_path, "/single-night?abgebrochen=1")
   const returnBase = erlaubteBasis(body?.return_base, BASE_URL)
-  const ticket = snTicket(String(body?.ticket_type || ""))
+  const ticketArt = snTicket(String(body?.ticket_type || ""))
   const guest = (body?.guest ?? null) as { name?: string; email?: string; phone?: string } | null
-  if (!eventId || !ticket) return NextResponse.json({ error: "Ungültige Auswahl" }, { status: 400 })
+  if (!eventId || !ticketArt) return NextResponse.json({ error: "Ungültige Auswahl" }, { status: 400 })
 
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
@@ -72,6 +73,12 @@ export async function POST(req: NextRequest) {
   if (!ev || ev.kind !== "single_night") return NextResponse.json({ error: "Event nicht gefunden" }, { status: 404 })
   if (ev.status !== "open") return NextResponse.json({ error: "Nicht mehr buchbar" }, { status: 400 })
   if (startZeit(ev) < new Date()) return NextResponse.json({ error: "Event ist vorbei" }, { status: 400 })
+
+  // Preis und Personenzahl jetzt festlegen — einmal, für Buchung, Gutschein und Stripe.
+  let ticket: SnTicketMitPreis | null = null
+  try { ticket = await ladeSnTicket(admin, eventId, ticketArt.key) }
+  catch (e) { console.error("[single-night] Preis nicht lesbar:", e) }
+  if (!ticket) return NextResponse.json({ error: "Buchung derzeit nicht möglich. Bitte später nochmals versuchen." }, { status: 503 })
 
   // Kapazität (Personen).
   const kapazitaet = Number(ev.max_players ?? SINGLE_NIGHT_PLAETZE)
